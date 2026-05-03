@@ -1,29 +1,88 @@
 package com.eflyuav.aifarm.ui.resources
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.SettingsRemote
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import com.eflyuav.aifarm.mavlink.FourWisMavlinkClient
+import com.eflyuav.aifarm.mavlink.FourWisSafety
+import com.eflyuav.aifarm.mavlink.FourWisVehicleState
+import com.eflyuav.aifarm.mavlink.MavlinkEndpoint
+import com.eflyuav.aifarm.model.LatLng
+import com.eflyuav.aifarm.ui.map.AmapPicker
 import com.eflyuav.aifarm.ui.navigation.Screen
+import com.eflyuav.aifarm.viewmodel.TrackViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EquipmentDetailScreen(navController: NavHostController, machineId: String) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("信息", "作业", "统计", "日志")
+    val tabs = listOf("实时", "作业", "轨迹", "日志")
+    val mavlinkClient = remember { FourWisMavlinkClient() }
+    val connectionState by mavlinkClient.connectionState.collectAsStateWithLifecycle()
+    val vehicleState by mavlinkClient.vehicleState.collectAsStateWithLifecycle()
+    val trackViewModel: TrackViewModel = viewModel()
+    val savedTrack by trackViewModel.track.collectAsStateWithLifecycle()
+
+    LaunchedEffect(machineId, vehicleState.latitude, vehicleState.longitude) {
+        if (!connectionState.connected) {
+            mavlinkClient.connect(MavlinkEndpoint.DEFAULT)
+        }
+        val lat = vehicleState.latitude
+        val lon = vehicleState.longitude
+        if (lat != null && lon != null) {
+            trackViewModel.savePoint(
+                machineId = machineId,
+                point = LatLng(lat, lon),
+                speedMps = vehicleState.groundSpeedMps ?: 0f,
+                headingDeg = vehicleState.headingDeg ?: 0f,
+                taskId = vehicleState.activeTaskId ?: 0
+            )
+        }
+    }
+    LaunchedEffect(machineId) {
+        trackViewModel.loadTrack(machineId)
+    }
+    DisposableEffect(Unit) {
+        onDispose { mavlinkClient.close() }
+    }
 
     Scaffold(
         topBar = {
@@ -47,163 +106,114 @@ fun EquipmentDetailScreen(navController: NavHostController, machineId: String) {
         Column(modifier = Modifier.padding(paddingValues)) {
             TabRow(selectedTabIndex = selectedTab) {
                 tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = { Text(title) }
-                    )
+                    Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                 }
             }
-
-            Box(modifier = Modifier.fillMaxSize()) {
-                when (selectedTab) {
-                    0 -> InfoTabContent()
-                    1 -> WorkTabContent()
-                    2 -> StatsTabContent()
-                    3 -> LogsTabContent()
-                }
+            when (selectedTab) {
+                0 -> RealtimeTab(vehicleState, connectionState.linkActive)
+                1 -> WorkTab(vehicleState)
+                2 -> TrackTab(
+                    vehicleState,
+                    savedTrack.map { LatLng(it.latitude, it.longitude) },
+                    onClear = { trackViewModel.clearTrack(machineId) }
+                )
+                3 -> LogTab(vehicleState, connectionState.rxPacketCount, connectionState.crcErrorCount)
             }
         }
     }
 }
 
 @Composable
-fun InfoTabContent() {
+private fun RealtimeTab(state: FourWisVehicleState, linkActive: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        // 3.5.1 实时看板
-        Text("基础运行状态", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            DashboardCard("电量/油量", "85%", Color.Green, Modifier.weight(1f))
-            Spacer(modifier = Modifier.width(8.dp))
-            DashboardCard("实时转速", "1450 RPM", Color.Blue, Modifier.weight(1f))
+        Text("MAVLink2 实时监控", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DashboardCard("链路", if (linkActive) "在线" else "离线", if (linkActive) Color.Green else Color.Red, Modifier.weight(1f))
+            DashboardCard("电量", "${state.batteryRemaining ?: 0}%", Color.Green, Modifier.weight(1f))
+            DashboardCard("速度", "${((state.groundSpeedMps ?: 0f) * 3.6f).format(1)} km/h", Color.Blue, Modifier.weight(1f))
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
+        Spacer(Modifier.height(12.dp))
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("姿态监控 (IMU)", style = MaterialTheme.typography.labelLarge)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                    StatusIndicator("俯仰 (Pitch)", "+2.5°")
-                    StatusIndicator("横滚 (Roll)", "-1.2°")
-                }
+                Text("位置: ${state.latitude?.format(7) ?: "--"}, ${state.longitude?.format(7) ?: "--"}")
+                Text("航向: ${state.headingDeg?.format(1) ?: "--"} deg")
+                Text("GPS: fix=${state.gpsFixType ?: "--"} sat=${state.satellitesVisible ?: "--"} hAcc=${state.horizontalAccuracyM?.format(2) ?: "--"}m")
+                Text("姿态: pitch=${state.pitchDeg?.format(1) ?: "--"} roll=${state.rollDeg?.format(1) ?: "--"} yaw=${state.yawDeg?.format(1) ?: "--"}")
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text("传感器历史趋势", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(8.dp))
-        TrendChart(
-            data = listOf(0.2f, 0.5f, 0.4f, 0.8f, 0.7f, 0.9f, 0.6f, 0.85f),
-            color = MaterialTheme.colorScheme.primary
-        )
     }
 }
 
 @Composable
-fun WorkTabContent() {
+private fun WorkTab(state: FourWisVehicleState) {
+    val progress = when {
+        state.activeTaskId != null && state.groundSpeedMps != null && state.groundSpeedMps > 0.05f -> 0.65f
+        state.activeTaskId != null -> 0.2f
+        else -> 0f
+    }
     Column(modifier = Modifier.padding(16.dp)) {
         Text("当前作业任务", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(Modifier.height(8.dp))
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("任务名称: 春季播种", style = MaterialTheme.typography.bodyLarge)
-                Text("模式: 播种模式", style = MaterialTheme.typography.bodyMedium)
-                Text("进度: 65%", style = MaterialTheme.typography.bodyMedium)
-                LinearProgressIndicator(progress = { 0.65f }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                Text("作业面积: 12.5 亩 / 20 亩", style = MaterialTheme.typography.labelSmall)
+                Text("任务 ID: ${state.activeTaskId ?: "--"}")
+                Text("作业模式: ${state.workModeCode?.let { if (it == 1) "播种" else if (it == 2) "中耕" else "无" } ?: "--"}")
+                Text("自动阶段: ${FourWisSafety.autoStateLabel(state.autoState)} / 第 ${(state.autoCurrentPass ?: 0) + 1} 趟")
+                Text("目标速度: ${state.targetVx.format(2)} m/s")
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                Text("进度估算: ${(progress * 100).toInt()}%")
             }
         }
     }
 }
 
 @Composable
-fun StatsTabContent() {
-    Column(modifier = Modifier.padding(16.dp)) {
-        Text("作业数据统计 (3.5.2)", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(16.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            DashboardCard("累计时长", "128h", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-            Spacer(modifier = Modifier.width(8.dp))
-            DashboardCard("累计面积", "450 亩", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-fun LogsTabContent() {
-    val logs = listOf(
-        "2024-04-28 10:00:01 - 设备上线",
-        "2024-04-28 10:05:23 - 开始任务: 春季播种",
-        "2024-04-28 10:15:10 - 姿态异常告警 (已自动恢复)",
-        "2024-04-28 10:30:00 - 暂停作业 (手动)",
-        "2024-04-28 10:35:00 - 远程遥控开启",
-        "2024-04-28 10:40:12 - 远程遥控关闭"
-    )
-
+private fun TrackTab(state: FourWisVehicleState, track: List<LatLng>, onClear: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Text("全量日志溯源 (3.5.3)", style = MaterialTheme.typography.titleMedium)
-        Spacer(modifier = Modifier.height(8.dp))
-        androidx.compose.foundation.lazy.LazyColumn {
-            items(logs.size) { index ->
-                Text(
-                    text = logs[index],
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-                HorizontalDivider()
-            }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("作业轨迹 (${track.size} 点)", style = MaterialTheme.typography.titleMedium)
+            androidx.compose.material3.TextButton(onClick = onClear) { Text("清空") }
+        }
+        Spacer(Modifier.height(8.dp))
+        AmapPicker(track = track, points = emptyList(), modifier = Modifier.fillMaxWidth().height(360.dp))
+        Spacer(Modifier.height(8.dp))
+        Text("当前位置: ${state.latitude?.format(7) ?: "--"}, ${state.longitude?.format(7) ?: "--"}")
+    }
+}
+
+@Composable
+private fun LogTab(state: FourWisVehicleState, rx: Long, crcErrors: Long) {
+    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Text("MAVLink2 日志", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        listOf(
+            "RX packets: $rx",
+            "CRC errors: $crcErrors",
+            "Last ACK: ${state.lastAckText ?: "--"}",
+            "Last status: ${state.lastStatusText ?: "--"}",
+            "Fault bits: ${state.faultBits ?: 0}"
+        ).forEach {
+            Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
+            HorizontalDivider()
         }
     }
 }
 
 @Composable
-fun DashboardCard(label: String, value: String, color: Color, modifier: Modifier) {
+private fun DashboardCard(label: String, value: String, color: Color, modifier: Modifier) {
     Card(modifier = modifier) {
         Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall)
-            Text(value, style = MaterialTheme.typography.headlineMedium, color = color)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = color)
         }
     }
 }
 
-@Composable
-fun StatusIndicator(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall)
-        Text(value, style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-@Composable
-fun TrendChart(data: List<Float>, color: Color) {
-    Card(modifier = Modifier.fillMaxWidth().height(200.dp)) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            val width = size.width
-            val height = size.height
-            val spacing = width / (data.size - 1)
-            
-            val path = Path().apply {
-                data.forEachIndexed { index, value ->
-                    val x = index * spacing
-                    val y = height - (value * height)
-                    if (index == 0) moveTo(x, y) else lineTo(x, y)
-                }
-            }
-            
-            drawPath(
-                path = path,
-                color = color,
-                style = Stroke(width = 4.dp.toPx())
-            )
-        }
-    }
-}
+private fun Float?.format(digits: Int): String = if (this == null) "--" else "%.${digits}f".format(this)
+private fun Double.format(digits: Int): String = "%.${digits}f".format(this)

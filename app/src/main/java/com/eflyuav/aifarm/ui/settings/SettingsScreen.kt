@@ -40,16 +40,23 @@ fun SettingsScreen(navController: NavHostController) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             SettingsCategory(title = "地图设置 (3.7.1)")
-            SettingsItem("地图源切换", mapSource) {
-                mapSource = when(mapSource) {
-                    "高德地图" -> "Google地图"
-                    "Google地图" -> "Mapbox"
-                    else -> "高德地图"
-                }
-            }
+            SettingsItem("地图源", mapSource)
             SettingsToggleItem("显示农机位置", true)
             SettingsToggleItem("显示地块边界", true)
             SettingsToggleItem("显示基准线", true)
+            
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsCategory(title = "设备调试 (3.7.2)")
+            SettingsItem("传感器校准", "进入指引") {
+                // TODO: 导航到校准页面
+            }
+            SettingsItem("作业参数模板", "管理") {
+                // TODO: 模板管理
+            }
+            SettingsItem("参数恢复出厂设置", "") {
+                // TODO: 重置逻辑
+            }
             
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             

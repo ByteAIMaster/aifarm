@@ -15,6 +15,7 @@ import com.eflyuav.aifarm.ui.resources.EquipmentDetailScreen
 import com.eflyuav.aifarm.ui.remote.GpsDebugScreen
 import com.eflyuav.aifarm.ui.logs.LogsScreen
 import com.eflyuav.aifarm.ui.functions.FunctionsScreen
+import com.eflyuav.aifarm.ui.planning.GenerateWorkLinesScreen
 
 @Composable
 fun AppNavGraph(navController: NavHostController) {
@@ -26,6 +27,7 @@ fun AppNavGraph(navController: NavHostController) {
         composable(Screen.Resources.route) { ResourcesScreen(navController) }
         composable(Screen.Fields.route) { FieldsScreen(navController) }
         composable(Screen.Functions.route) { FunctionsScreen(navController) }
+        composable(Screen.GenerateWorkLines.route) { GenerateWorkLinesScreen(navController) }
         composable(Screen.Tasks.route) { TasksScreen(navController) }
         composable(Screen.Settings.route) { SettingsScreen(navController) }
         composable(Screen.CreateTask.route) { CreateTaskScreen(navController) }

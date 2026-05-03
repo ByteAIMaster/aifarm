@@ -1,13 +1,34 @@
 package com.eflyuav.aifarm.ui.functions
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,7 +42,7 @@ import com.eflyuav.aifarm.ui.navigation.Screen
 fun FunctionsScreen(navController: NavHostController) {
     val functionItems = listOf(
         FunctionItem("农事任务", Icons.Default.Assignment, Screen.Tasks.route),
-        FunctionItem("基准线管理", Icons.Default.Timeline, Screen.Home.route), // 暂时回到首页触发采集
+        FunctionItem("生成作业线", Icons.Default.Map, Screen.GenerateWorkLines.route),
         FunctionItem("系统设置", Icons.Default.Settings, Screen.Settings.route),
         FunctionItem("系统日志", Icons.Default.History, Screen.Logs.route),
         FunctionItem("气象信息", Icons.Default.Cloud, Screen.Home.route),

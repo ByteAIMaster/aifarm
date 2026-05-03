@@ -5,7 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -13,7 +18,6 @@ import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.amap.api.maps.MapsInitializer
 import com.eflyuav.aifarm.ui.navigation.AppNavGraph
 import com.eflyuav.aifarm.ui.navigation.Screen
 import com.eflyuav.aifarm.ui.theme.AifarmTheme
@@ -21,10 +25,6 @@ import com.eflyuav.aifarm.ui.theme.AifarmTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // AMap Privacy Compliance
-        MapsInitializer.updatePrivacyShow(this, true, true)
-        MapsInitializer.updatePrivacyAgree(this, true)
 
         enableEdgeToEdge()
         setContent {
@@ -49,8 +49,7 @@ fun MainApp() {
         bottomBar = {
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry?.destination
-            
-            // Only show bottom bar on top-level screens
+
             if (items.any { it.route == currentDestination?.route }) {
                 NavigationBar {
                     items.forEach { screen ->

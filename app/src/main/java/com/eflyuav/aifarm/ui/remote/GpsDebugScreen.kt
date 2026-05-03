@@ -11,14 +11,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.eflyuav.aifarm.mavlink.FourWisMavlinkClient
+import com.eflyuav.aifarm.mavlink.FourWisSafety
+import com.eflyuav.aifarm.mavlink.MavlinkEndpoint
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GpsDebugScreen(navController: NavHostController, machineId: String) {
-    var rtkStatus by remember { mutableStateOf("RTK Fixed") }
-    var satCount by remember { mutableIntStateOf(24) }
-    var hAccuracy by remember { mutableFloatStateOf(0.02f) }
-    var vAccuracy by remember { mutableFloatStateOf(0.05f) }
+    val mavlinkClient = remember { FourWisMavlinkClient() }
+    val vehicleState by mavlinkClient.vehicleState.collectAsState()
+    LaunchedEffect(machineId) {
+        mavlinkClient.connect(MavlinkEndpoint.DEFAULT)
+    }
+    DisposableEffect(Unit) {
+        onDispose { mavlinkClient.close() }
+    }
+    val rtkStatus = FourWisSafety.gpsFixLabel(vehicleState.gpsFixType)
+    val satCount = vehicleState.satellitesVisible ?: 0
+    val hAccuracy = vehicleState.horizontalAccuracyM ?: 0f
+    val vAccuracy = vehicleState.verticalAccuracyM ?: 0f
+    val autoWorkReady = FourWisSafety.canStartAutoWork(vehicleState)
     
     // 天线偏移补偿 (Lever Arm)
     var antennaOffsetX by remember { mutableStateOf("0.5") }
@@ -50,7 +62,7 @@ fun GpsDebugScreen(navController: NavHostController, machineId: String) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("解算状态")
-                        Text(rtkStatus, color = if (rtkStatus == "RTK Fixed") Color.Green else Color.Red, style = MaterialTheme.typography.bodyLarge)
+                        Text(rtkStatus, color = if (autoWorkReady) Color.Green else Color.Red, style = MaterialTheme.typography.bodyLarge)
                     }
                     Divider(modifier = Modifier.padding(vertical = 8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -64,6 +76,10 @@ fun GpsDebugScreen(navController: NavHostController, machineId: String) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("垂直精度")
                         Text("${String.format("%.3f", vAccuracy)} m")
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("自动作业门控")
+                        Text(if (autoWorkReady) "Ready" else (FourWisSafety.autoWorkBlockReason(vehicleState) ?: "--"))
                     }
                 }
             }
@@ -98,10 +114,10 @@ fun GpsDebugScreen(navController: NavHostController, machineId: String) {
             Spacer(modifier = Modifier.height(24.dp))
 
             Button(
-                onClick = { /* TODO: 下发配置到车载终端 */ },
+                onClick = { mavlinkClient.connect(MavlinkEndpoint.DEFAULT) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("应用并保存配置")
+                Text("刷新RTK状态")
             }
         }
     }
